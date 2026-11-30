@@ -7,7 +7,12 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
-import Svg, { Path, Line, Circle } from 'react-native-svg';
+import Svg, {
+  Path,
+  Line,
+  Circle,
+  Text as SvgText,
+} from 'react-native-svg';
 
 const COLORS = {
   card: '#111C2D',
@@ -38,12 +43,22 @@ type Props = {
   defaultPeriod: string;
   load: (periodKey: string) => Promise<HistoryPoint[]>;
   formatValue: (value: number) => string;
+  /** Formato dos números sobre a curva (padrão: o mesmo de formatValue). */
+  formatLabel?: (value: number) => string;
   firstLabel: string;
   lastLabel: string;
   /** 'percent' mostra a variação em %, 'points' em pontos percentuais (p.p.). */
   variation?: 'percent' | 'points';
   /** Usa a cor de destaque em vez de verde/vermelho conforme a variação. */
   neutralColor?: boolean;
+};
+
+type ChartLabel = {
+  index: number;
+  x: number;
+  y: number;
+  textY: number;
+  anchor: 'start' | 'middle' | 'end';
 };
 
 const MAX_POINTS = 120;
@@ -75,6 +90,7 @@ export default function HistoryCard({
   defaultPeriod,
   load,
   formatValue,
+  formatLabel,
   firstLabel,
   lastLabel,
   variation: variationMode = 'percent',
@@ -131,7 +147,7 @@ export default function HistoryCard({
 
   const chart = useMemo(() => {
     if (points.length === 0) {
-      return { path: '', x: 0, y: 0 };
+      return { path: '', x: 0, y: 0, labels: [] as ChartLabel[] };
     }
 
     const values = points.map(point => point.value);
@@ -139,26 +155,65 @@ export default function HistoryCard({
     const max = Math.max(...values);
     const difference = max - min;
 
-    const padding = 8;
-    const usableHeight = chartHeight - padding * 2;
-    const usableWidth = chartWidth - padding * 2;
+    // Mais espaço em cima e embaixo para caberem os números sobre a curva.
+    const paddingX = 10;
+    const paddingY = 26;
+    const usableHeight = chartHeight - paddingY * 2;
+    const usableWidth = chartWidth - paddingX * 2;
 
     const coordinates = values.map((value, index) => ({
-      x: padding + (index / Math.max(values.length - 1, 1)) * usableWidth,
+      x: paddingX + (index / Math.max(values.length - 1, 1)) * usableWidth,
       // Série constante (ex.: Selic parada): desenha a linha no meio.
       y:
         difference === 0
           ? chartHeight / 2
-          : chartHeight - padding - ((value - min) / difference) * usableHeight,
+          : chartHeight - paddingY - ((value - min) / difference) * usableHeight,
     }));
 
     const path = coordinates
       .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
       .join(' ');
 
-    const last = coordinates[coordinates.length - 1];
+    const lastIndex = coordinates.length - 1;
+    const maxIndex = values.indexOf(max);
+    const minIndex = values.indexOf(min);
 
-    return { path, x: last.x, y: last.y };
+    // Números mostrados: último, máxima, mínima e primeiro (nessa prioridade),
+    // sem deixar dois rótulos perto demais um do outro.
+    const chosen: number[] = [];
+
+    for (const index of [lastIndex, maxIndex, minIndex, 0]) {
+      if (chosen.includes(index)) continue;
+
+      const tooClose = chosen.some(
+        other => Math.abs(coordinates[other].x - coordinates[index].x) < 58
+      );
+
+      if (!tooClose) chosen.push(index);
+    }
+
+    const labels: ChartLabel[] = chosen.map(index => {
+      const { x, y } = coordinates[index];
+
+      const above =
+        index === maxIndex && index !== minIndex
+          ? true
+          : index === minIndex && index !== maxIndex
+            ? false
+            : y > 20;
+
+      return {
+        index,
+        x,
+        y,
+        textY: above ? y - 9 : y + 17,
+        anchor: x < 46 ? 'start' : x > chartWidth - 46 ? 'end' : 'middle',
+      };
+    });
+
+    const last = coordinates[lastIndex];
+
+    return { path, x: last.x, y: last.y, labels };
   }, [points, chartWidth]);
 
   const firstPoint = points[0];
@@ -265,6 +320,22 @@ export default function HistoryCard({
               strokeLinecap="round"
               strokeLinejoin="round"
             />
+
+            {chart.labels.map(label => (
+              <React.Fragment key={label.index}>
+                <Circle cx={label.x} cy={label.y} r="3" fill={chartColor} />
+                <SvgText
+                  x={label.x}
+                  y={label.textY}
+                  fill={COLORS.white}
+                  fontSize="10.5"
+                  fontWeight="700"
+                  textAnchor={label.anchor}
+                >
+                  {(formatLabel ?? formatValue)(points[label.index].value)}
+                </SvgText>
+              </React.Fragment>
+            ))}
 
             <Circle cx={chart.x} cy={chart.y} r="4" fill={chartColor} />
           </Svg>

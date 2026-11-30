@@ -182,7 +182,7 @@ export default function MarketRanking() {
 
           <RankingCard
             title="Maiores altas"
-            subtitle="Top 10 • variação no último pregão"
+            subtitle="Top 10 • Variação no último pregão"
             icon="trending-up"
             color={COLORS.green}
             items={data?.gainers ?? []}
@@ -190,7 +190,7 @@ export default function MarketRanking() {
 
           <RankingCard
             title="Maiores baixas"
-            subtitle="Top 10 • variação no último pregão"
+            subtitle="Top 10 • Variação no último pregão"
             icon="trending-down"
             color={COLORS.red}
             items={data?.losers ?? []}

@@ -18,15 +18,26 @@ import HistoryCard from './src/components/HistoryCard';
 
 import MarketRanking from './src/components/MarketRanking';
 
+import AccountSettings from './src/components/AccountSettings';
+
+import LoginScreen from './src/screens/LoginScreen';
+
+import { AuthProvider, useAuth } from './src/contexts/AuthContext';
+
 import {
   View,
   Text,
   ScrollView,
   Pressable,
+  ActivityIndicator,
   StyleSheet,
   StatusBar,
-  SafeAreaView,
 } from 'react-native';
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 
@@ -42,12 +53,12 @@ const COLORS = {
   border: '#23334B',
 };
 
-type Tab = 'home' | 'market' | 'history';
+type Tab = 'home' | 'market' | 'history' | 'settings';
 
 const DOLLAR_PERIODS = [
-  { label: '1S', key: '5' },
-  { label: '1M', key: '22' },
-  { label: '3M', key: '66' },
+  { label: '1S', key: '7' },
+  { label: '1M', key: '30' },
+  { label: '3M', key: '90' },
 ];
 
 const SELIC_PERIODS = [
@@ -61,7 +72,14 @@ const formatBRL = (value: number) =>
     style: 'currency',
     currency: 'BRL',
     minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
+    maximumFractionDigits: 2,
+  });
+
+// Número simples com 2 casas (usado nos rótulos do gráfico).
+const formatNumber2 = (value: number) =>
+  value.toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
 
 const formatPercent = (value: number) =>
@@ -125,11 +143,6 @@ function IndicatorCard({
           <Text style={styles.cardTitle}>{title}</Text>
           <Text style={styles.cardSubtitle}>{subtitle}</Text>
         </View>
-        <Ionicons
-          name="ellipsis-horizontal"
-          size={21}
-          color={COLORS.muted}
-        />
       </View>
 
       <View style={styles.valueRow}>
@@ -179,7 +192,8 @@ function NavItem({
   );
 }
 
-export default function App() {
+function MainApp() {
+  const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('home');
 
   const [dollar, setDollar] = useState<DollarData | null>(null);
@@ -298,8 +312,8 @@ export default function App() {
     : '--';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="light-content" />
 
       <ScrollView
         style={styles.container}
@@ -317,9 +331,14 @@ export default function App() {
             </Text>
           </View>
 
-          <View style={styles.profile}>
+          <Pressable
+            style={styles.profile}
+            onPress={() => setTab('settings')}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir minha conta"
+          >
             <Ionicons name="person-outline" size={22} color={COLORS.white} />
-          </View>
+          </Pressable>
         </View>
 
         {tab === 'home' ? (
@@ -431,6 +450,17 @@ export default function App() {
 
             <MarketRanking />
           </>
+        ) : tab === 'settings' ? (
+          <>
+            <View style={styles.welcome}>
+              <Text style={styles.greeting}>Ajustes</Text>
+              <Text style={styles.description}>
+                Gerencie a sua conta no InvestView.
+              </Text>
+            </View>
+
+            <AccountSettings />
+          </>
         ) : (
           <>
             <View style={styles.welcome}>
@@ -444,11 +474,12 @@ export default function App() {
 
             <HistoryCard
               title="Histórico do Dólar"
-              subtitle="USD / BRL • cotação de fechamento"
+              subtitle="USD / BRL • dólar de venda (Banco Central)"
               periods={DOLLAR_PERIODS}
-              defaultPeriod="22"
+              defaultPeriod="30"
               load={key => getDollarHistory(Number(key))}
               formatValue={formatBRL}
+              formatLabel={formatNumber2}
               firstLabel="Primeira cotação"
               lastLabel="Última cotação"
             />
@@ -485,7 +516,12 @@ export default function App() {
       </ScrollView>
 
       {/* Navegação inferior */}
-      <View style={styles.bottomNav}>
+      <View
+        style={[
+          styles.bottomNav,
+          { height: 68 + insets.bottom, paddingBottom: insets.bottom + 5 },
+        ]}
+      >
         <NavItem
           label="Início"
           icon="grid-outline"
@@ -507,13 +543,43 @@ export default function App() {
           active={tab === 'history'}
           onPress={() => setTab('history')}
         />
-        <NavItem label="Ajustes" icon="settings-outline" />
       </View>
     </SafeAreaView>
   );
 }
 
+// Só mostra o app depois do login.
+function Root() {
+  const { session, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <View style={styles.splash}>
+        <ActivityIndicator color={COLORS.primary} />
+      </View>
+    );
+  }
+
+  return session ? <MainApp /> : <LoginScreen />;
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <Root />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}
+
 const styles = StyleSheet.create({
+  splash: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,

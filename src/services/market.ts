@@ -62,47 +62,17 @@ export type HistoryPoint = {
   value: number;
 };
 
-const DOLLAR_HISTORY_URL =
-  'https://economia.awesomeapi.com.br/json/daily/USD-BRL';
-
-const SELIC_HISTORY_URL =
-  'https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados';
-
 function pad(value: number) {
   return String(value).padStart(2, '0');
 }
 
-// days = quantidade de pregões mais recentes.
-export async function getDollarHistory(days: number): Promise<HistoryPoint[]> {
-  const response = await fetch(`${DOLLAR_HISTORY_URL}/${days}`);
-
-  if (!response.ok) {
-    throw new Error('Não foi possível consultar o histórico do dólar.');
-  }
-
-  const data = await response.json();
-
-  if (!Array.isArray(data) || data.length === 0) {
-    throw new Error('Histórico do dólar indisponível.');
-  }
-
-  return data
-    .map((item: any) => {
-      let date: string = String(item.create_date ?? '').slice(0, 10);
-
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        const d = new Date(Number(item.timestamp) * 1000);
-        date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-      }
-
-      return { date, value: Number(item.bid) };
-    })
-    .filter(point => Number.isFinite(point.value))
-    .sort((a, b) => a.date.localeCompare(b.date));
-}
-
+// Séries do Banco Central (SGS): 1 = dólar (venda, diário), 432 = meta Selic.
 // days = quantidade de dias corridos até hoje.
-export async function getSelicHistory(days: number): Promise<HistoryPoint[]> {
+async function getBcbSeries(
+  code: number,
+  days: number,
+  errorMessage: string
+): Promise<HistoryPoint[]> {
   const end = new Date();
   const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
 
@@ -110,19 +80,19 @@ export async function getSelicHistory(days: number): Promise<HistoryPoint[]> {
     `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 
   const url =
-    `${SELIC_HISTORY_URL}?formato=json` +
+    `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados?formato=json` +
     `&dataInicial=${format(start)}&dataFinal=${format(end)}`;
 
   const response = await fetch(url);
 
   if (!response.ok) {
-    throw new Error('Não foi possível consultar o histórico da Selic.');
+    throw new Error(errorMessage);
   }
 
   const data = await response.json();
 
   if (!Array.isArray(data) || data.length === 0) {
-    throw new Error('Histórico da Selic indisponível.');
+    throw new Error(errorMessage);
   }
 
   return data
@@ -132,4 +102,12 @@ export async function getSelicHistory(days: number): Promise<HistoryPoint[]> {
     })
     .filter(point => Number.isFinite(point.value))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function getDollarHistory(days: number): Promise<HistoryPoint[]> {
+  return getBcbSeries(1, days, 'Histórico do dólar indisponível.');
+}
+
+export function getSelicHistory(days: number): Promise<HistoryPoint[]> {
+  return getBcbSeries(432, days, 'Histórico da Selic indisponível.');
 }
